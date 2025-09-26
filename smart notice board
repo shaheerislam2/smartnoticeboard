@@ -1,0 +1,123 @@
+#include <ESP8266WiFi.h>
+#include <FirebaseESP8266.h>
+#include <MD_Parola.h>
+#include <MD_MAX72xx.h>
+#include <SPI.h>
+
+// WiFi and Firebase credentials
+// #define WIFI_SSID "OnePlus 6T"
+// #define WIFI_PASSWORD "afzal1234"
+#define WIFI_SSID "realme 8"
+#define WIFI_PASSWORD "realme42"
+#define FIREBASE_HOST "sajida-7203d-default-rtdb.firebaseio.com"
+#define FIREBASE_AUTH "AIzaSyCbQC4Pqrx59RzoqIBYINkWM-ML7RXMzpk"
+
+// Matrix hardware setup
+#define HARDWARE_TYPE MD_MAX72XX::FC16_HW
+#define MAX_DEVICES 8 // Number of 8x8 modules chained
+#define DATA_PIN 13   // D7
+#define CS_PIN   12   // D6
+#define CLK_PIN  14   // D5
+
+MD_Parola display = MD_Parola(HARDWARE_TYPE, DATA_PIN, CLK_PIN, CS_PIN, MAX_DEVICES);
+FirebaseData firebaseData;
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.print("Connecting to Wi-Fi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\nConnected to Wi-Fi");
+
+  Firebase.begin(FIREBASE_HOST, FIREBASE_AUTH);
+  Firebase.reconnectWiFi(true);
+
+  display.begin();
+  display.setIntensity(2);  // Brightness (0-15)
+  display.displayClear();
+}
+String lastMessage = "";  // Global banayein
+
+void loop() {
+  String combinedUIDs = "";
+
+  if (Firebase.get(firebaseData, "/authorized_uid")) {
+    if (firebaseData.dataType() == "json") {
+      FirebaseJson &json = firebaseData.jsonObject();
+      size_t len = json.iteratorBegin();
+      String key, value;
+      int type;
+
+      for (size_t i = 0; i < len; i++) {
+        json.iteratorGet(i, type, key, value);
+        combinedUIDs += value + " ";  // sirf values collect karo
+      }
+      json.iteratorEnd();
+
+      // ✅ Duplicate check
+      if (combinedUIDs != lastMessage) {
+        lastMessage = combinedUIDs; // update karo
+        display.displayClear();
+        display.displayScroll(combinedUIDs.c_str(), PA_LEFT, PA_SCROLL_LEFT, 50);
+
+        while (!display.displayAnimate()) {
+          delay(10);
+        }
+      }
+
+    } else {
+      Serial.println("Expected JSON at /authorized_uid");
+    }
+  } else {
+    Serial.print("Firebase Read Failed: ");
+    Serial.println(firebaseData.errorReason());
+  }
+
+  delay(2000);
+}
+
+
+// void loop() {
+//   String combinedUIDs = "";
+
+//   if (Firebase.get(firebaseData, "/authorized_uid")) {
+//     if (firebaseData.dataType() == "json") {
+//       FirebaseJson &json = firebaseData.jsonObject();
+//       size_t len = json.iteratorBegin();
+//       String key, value;
+//       int type;
+
+//       for (size_t i = 0; i < len; i++) {
+//         json.iteratorGet(i, type, key, value);
+       
+//        // Serial.println(value);
+//         combinedUIDs += value + " ";  // Join values
+//       }
+//       json.iteratorEnd();
+
+//       // Setup message scroll
+//       display.displayClear();
+//       display.displayScroll(combinedUIDs.c_str(), PA_LEFT, PA_SCROLL_LEFT, 50);
+
+//       // Wait till scroll completes FULLY before fetching again
+//       while (!display.displayAnimate()) {
+//         delay(10); // allow CPU to breathe
+//       }
+
+//     } else {
+//       Serial.println("Expected JSON at /authorized_uid");
+//     }
+//   } else {
+//     Serial.print("Firebase Read Failed: ");
+//     Serial.println(firebaseData.errorReason());
+//   }
+
+//   delay(2000);  // Small pause before re-check
+// }
+
+
